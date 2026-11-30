@@ -6,24 +6,31 @@ import streamlit as st
 from wdbc import DATA_PATH, Evaluation, Experiment, evaluate, load_dataset, train_models
 
 
-st.set_page_config(page_title="WDBC · Laboratorium klasyfikacji", layout="wide")
+st.set_page_config(page_title="WDBC Classification Lab", layout="wide")
+
+BENIGN = "Benign (B)"
+MALIGNANT = "Malignant (M)"
 
 
-@st.cache_data(show_spinner="Trwa uczenie obu modeli…")
-def run_experiment(path: str, data_version: int) -> Experiment:
+@st.cache_data(show_spinner="Training both models…")
+def run_experiment(path: str, data_version: int) -> tuple[Experiment, pd.DataFrame]:
     # The modification time is part of the cache key when the local dataset changes.
-    return train_models(*load_dataset(Path(path)))
+    features, target = load_dataset(Path(path))
+    measurements = features[["radius_mean", "texture_mean"]].assign(
+        diagnosis=target.map({0: BENIGN, 1: MALIGNANT}),
+    )
+    return train_models(features, target), measurements.reset_index()
 
 
 def display_matrix(result: Evaluation) -> None:
+    labels = [BENIGN, MALIGNANT]
     matrix = pd.DataFrame(
         [[result.tn, result.fp], [result.fn, result.tp]],
-        index=["Łagodna (B)", "Złośliwa (M)"],
-        columns=["Łagodna (B)", "Złośliwa (M)"],
+        index=labels, columns=labels,
     )
-    matrix.index.name = "Rozpoznanie ↓ / Model →"
+    matrix.index.name = "Recorded ↓ / Predicted →"
     style = matrix.style.set_properties(**{"text-align": "center"})
-    for actual, predicted in (("Łagodna (B)", "Złośliwa (M)"), ("Złośliwa (M)", "Łagodna (B)")):
+    for actual, predicted in ((BENIGN, MALIGNANT), (MALIGNANT, BENIGN)):
         style.set_properties(
             subset=pd.IndexSlice[[actual], [predicted]],
             **{"background-color": "#ffe6bf", "color": "#452900", "font-weight": "bold"},
@@ -31,70 +38,105 @@ def display_matrix(result: Evaluation) -> None:
     st.table(style)
 
 
+def display_measurements(measurements: pd.DataFrame) -> None:
+    st.subheader("Mean radius and texture by diagnosis")
+    st.caption(
+        f"Each point represents one of the {len(measurements)} samples in the full dataset. "
+        "Radius describes nucleus size. Texture measures variation in grayscale intensity. "
+        "Hover over a point to see its measurements."
+    )
+    radius = {"field": "radius_mean", "type": "quantitative", "title": "Mean radius"}
+    texture = {"field": "texture_mean", "type": "quantitative", "title": "Mean texture"}
+    diagnosis = {"field": "diagnosis", "type": "nominal", "title": "Recorded diagnosis"}
+    classes = [BENIGN, MALIGNANT]
+    st.vega_lite_chart(
+        measurements,
+        {
+            "mark": {"type": "point", "filled": True, "opacity": 0.7, "size": 58},
+            "encoding": {
+                "x": {**radius, "scale": {"zero": False}},
+                "y": {**texture, "scale": {"zero": False}},
+                "color": {**diagnosis, "scale": {"domain": classes, "range": ["#237785", "#C45822"]}},
+                "shape": {**diagnosis, "scale": {"domain": classes, "range": ["circle", "triangle-up"]}},
+                "tooltip": [
+                    {"field": "id", "type": "nominal", "title": "Sample ID"},
+                    diagnosis, radius, texture,
+                ],
+            },
+        },
+        width="stretch", height=380,
+    )
+
+
 def main() -> None:
-    st.title("Laboratorium klasyfikacji WDBC")
-    st.write("Jak zmienia się liczba przeoczonych zmian złośliwych, gdy obniżasz próg decyzji?")
+    st.title("WDBC Classification Lab")
+    st.write("How many malignant samples does each model miss when you lower the decision threshold?")
     try:
-        experiment = run_experiment(str(DATA_PATH), DATA_PATH.stat().st_mtime_ns)
-    except (OSError, ValueError) as error:
-        st.error(f"Nie udało się wczytać danych WDBC. {error}")
+        experiment, measurements = run_experiment(str(DATA_PATH), DATA_PATH.stat().st_mtime_ns)
+    except OSError:
+        st.error(f"Could not read the WDBC data file. Check that {DATA_PATH.name} is in the data folder.")
+        st.stop()
+    except ValueError as error:
+        st.error(f"Could not load the WDBC dataset. {error}")
         st.stop()
 
     truth = experiment.truth
     malignant_count = int(truth.sum())
     st.caption(
-        f"Zbiór treningowy: {experiment.train_size} przypadków · "
-        f"Zbiór testowy: {len(truth)} przypadków "
-        f"({malignant_count} złośliwe, {len(truth) - malignant_count} łagodne)."
+        f"Training set: {experiment.train_size} samples · Test set: {len(truth)} samples "
+        f"({malignant_count} malignant, {len(truth) - malignant_count} benign)."
     )
     threshold = st.slider(
-        "Próg decyzji dla klasy złośliwej (M)", 0.0, 1.0, 0.50, step=0.01,
-        help="Wynik modelu równy progowi lub wyższy oznacza przewidywanie M. "
-             "Ten sam próg obowiązuje dla obu modeli.",
+        "Decision threshold for the malignant class (M)", 0.0, 1.0, 0.50, step=0.01,
+        help="Both models predict malignant when their score is at or above this threshold.",
     )
     results = {name: evaluate(truth, scores, threshold) for name, scores in experiment.scores.items()}
-    st.subheader("Pomyłki na zbiorze testowym")
-    st.caption("W macierzach wiersze oznaczają rozpoznanie ze zbioru WDBC, a kolumny przewidywanie modelu.")
+    st.subheader("Test set errors")
+    st.caption("Rows show the recorded diagnosis. Columns show the model prediction.")
     for column, (name, result) in zip(st.columns(2), results.items()):
         with column.container(border=True):
             st.markdown(f"**{name}**")
             missed, alarms = st.columns(2)
-            missed.metric("Przeoczone złośliwe (FN)", result.fn)
-            alarms.metric("Fałszywe alarmy (FP)", result.fp)
+            missed.metric("Missed malignant cases (FN)", result.fn)
+            alarms.metric("False alarms (FP)", result.fp)
             display_matrix(result)
 
-    st.subheader("Porównanie modeli")
+    st.subheader("Model comparison")
     metrics = pd.DataFrame(
         {
             name: [f"{r.sensitivity:.1%}", f"{r.specificity:.1%}", f"{r.f1:.3f}", f"{r.auc:.3f}"]
             for name, r in results.items()
         },
-        index=["Czułość (M)", "Swoistość (B)", "F1 (M)", "ROC-AUC"],
+        index=["Sensitivity (M)", "Specificity (B)", "F1 (M)", "ROC-AUC"],
     )
     st.table(metrics)
-    st.caption("ROC-AUC wykorzystuje wyniki modelu dla wszystkich progów, więc przesunięcie suwaka nie zmienia tej miary.")
+    st.caption("ROC-AUC uses scores across all thresholds, so it stays the same when you move the slider.")
 
-    with st.expander("Jak odczytać wyniki?"):
+    with st.expander("How to read the results"):
         st.markdown(
-            "- **FN** — zmiana złośliwa, którą model oznaczył jako łagodną.\n"
-            "- **FP** — zmiana łagodna, którą model oznaczył jako złośliwą.\n"
-            "- **Czułość** — odsetek rzeczywiście złośliwych zmian wykrytych przez model.\n"
-            "- **Swoistość** — odsetek rzeczywiście łagodnych zmian poprawnie rozpoznanych przez model.\n"
-            "- **F1** — średnia harmoniczna precyzji i czułości dla klasy M.\n"
-            "- **ROC-AUC** — mierzy, jak dobrze model porządkuje zmiany złośliwe powyżej łagodnych według swojego wyniku."
+            "- **False negative (FN)** — a malignant sample the model classified as benign.\n"
+            "- **False positive (FP)** — a benign sample the model classified as malignant.\n"
+            "- **Sensitivity** — the fraction of malignant samples correctly classified.\n"
+            "- **Specificity** — the fraction of benign samples correctly classified.\n"
+            "- **F1** — the harmonic mean of precision and sensitivity for the malignant class.\n"
+            "- **ROC-AUC** — how well the model ranks malignant samples above benign samples."
         )
-    with st.expander("Dane, metoda i ograniczenia"):
+
+    display_measurements(measurements)
+    with st.expander("Data, methods and limitations"):
         st.write(
-            "Modele korzystają z 30 cech jąder komórkowych. Podział 80/20 zachowuje proporcje klas "
-            "(ziarno 42). Regresja logistyczna skaluje cechy na podstawie zbioru treningowego. "
-            "Las losowy wykorzystuje 300 drzew. Identyfikator próbki pozostaje poza zestawem cech."
+            "The dataset contains 30 measurements derived from images of cell nuclei in breast aspirates. "
+            "The original microscopy images are unavailable in the dataset. "
+            "Both models use the same stratified 80/20 split (random seed 42). "
+            "Logistic regression scales features using the training set. "
+            "The random forest uses 300 trees. Sample IDs are excluded from training."
         )
         st.write(
-            "To ćwiczenie edukacyjne. Wyniki pochodzą z jednego wydzielonego zbioru. "
-            "Dobieranie progu po obejrzeniu tych wyników wymaga dalszej oceny na niezależnych danych. "
-            "Aplikacja nie służy do diagnozowania pacjentów."
+            "This lab is for education. Results come from one held-out test set. "
+            "A threshold chosen after viewing these results needs evaluation on independent data. "
+            "The app is unsuitable for clinical diagnosis."
         )
-        st.markdown("[WDBC w repozytorium UCI](https://doi.org/10.24432/C5DW2B)")
+        st.markdown("[WDBC dataset at the UCI Machine Learning Repository](https://doi.org/10.24432/C5DW2B)")
 
 
 if __name__ == "__main__":

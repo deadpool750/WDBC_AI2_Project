@@ -49,16 +49,16 @@ def load_dataset(path: Path = DATA_PATH) -> tuple[pd.DataFrame, pd.Series]:
     """Keep the source ID as index only. Encode malignant (M) as 1."""
     raw = pd.read_csv(path, header=None)
     if raw.shape[1] != 2 + len(FEATURES):
-        raise ValueError("Plik WDBC powinien zawierać ID, rozpoznanie i 30 cech.")
+        raise ValueError("The WDBC file must contain a sample ID, a diagnosis, and 30 measurements.")
     raw.columns = ["id", "diagnosis", *FEATURES]
     if raw["id"].isna().any() or raw["id"].duplicated().any():
-        raise ValueError("Każda obserwacja musi mieć unikalny identyfikator.")
+        raise ValueError("Each sample must have a unique, nonempty ID.")
     raw = raw.set_index("id")
     if set(raw["diagnosis"]) != {"M", "B"}:
-        raise ValueError("Oczekiwane klasy rozpoznania to M i B.")
+        raise ValueError("The expected diagnosis labels are M and B.")
     features = raw[FEATURES].apply(pd.to_numeric, errors="raise")
     if not np.isfinite(features.to_numpy()).all():
-        raise ValueError("W danych znaleziono brakującą lub nieskończoną wartość.")
+        raise ValueError("The measurements contain a missing or infinite value.")
     return features, raw["diagnosis"].eq("M").astype(int)
 
 
@@ -68,10 +68,10 @@ def train_models(features: pd.DataFrame, target: pd.Series) -> Experiment:
         features, target, test_size=0.20, stratify=target, random_state=SEED,
     )
     models = {
-        "Regresja logistyczna": make_pipeline(
+        "Logistic regression": make_pipeline(
             StandardScaler(), LogisticRegression(max_iter=2000, random_state=SEED),
         ),
-        "Las losowy": RandomForestClassifier(n_estimators=300, random_state=SEED, n_jobs=1),
+        "Random forest": RandomForestClassifier(n_estimators=300, random_state=SEED, n_jobs=1),
     }
     scores = {}
     for name, model in models.items():
@@ -86,9 +86,9 @@ def train_models(features: pd.DataFrame, target: pd.Series) -> Experiment:
 def evaluate(truth: pd.Series, scores: pd.Series, threshold: float) -> Evaluation:
     """A score equal to the threshold counts as positive, including at the endpoints."""
     if not 0.0 <= threshold <= 1.0:
-        raise ValueError("Próg musi należeć do przedziału [0, 1].")
+        raise ValueError("The threshold must be between 0 and 1, inclusive.")
     if not truth.index.equals(scores.index):
-        raise ValueError("Wyniki i etykiety muszą dotyczyć tych samych obserwacji.")
+        raise ValueError("Scores and labels must refer to the same samples in the same order.")
     predicted = scores >= threshold
     tn, fp, fn, tp = (int(value) for value in confusion_matrix(
         truth, predicted, labels=[0, 1],

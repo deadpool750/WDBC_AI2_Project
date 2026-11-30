@@ -1,40 +1,47 @@
-# Laboratorium klasyfikacji WDBC
+# WDBC Classification Lab
 
-Aplikacja na zajęcia AI2 pokazuje, jak próg decyzji zmienia liczbę przeoczonych zmian złośliwych i fałszywych alarmów. Regresja logistyczna i las losowy oceniają te same przypadki z Wisconsin Diagnostic Breast Cancer Dataset. Obok macierzy pomyłek można porównać czułość, swoistość, F1 i ROC-AUC.
+This Streamlit lab compares logistic regression and random forest on the Wisconsin Diagnostic Breast Cancer dataset. Move the decision threshold to see how many malignant cases each model misses and how many benign cases it flags.
 
-## Uruchomienie w PyCharmie
+## Run locally
 
-W terminalu otwartym w katalogu repozytorium uruchom poniższe polecenia. Przykład dla Windows korzysta z interpretera istniejącego środowiska `.venv`.
+In the project directory, create a Python 3.13 environment and start the app. On Windows, run the following commands in PowerShell or the PyCharm terminal.
 
 ```powershell
+py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Jeżeli tworzysz środowisko od zera, wykonaj najpierw `py -3.13 -m venv .venv`. Na macOS lub Linuksie utwórz je poleceniem `python3.13 -m venv .venv` i w dalszych poleceniach użyj `.venv/bin/python`. Interfejs otwiera się pod adresem [localhost:8501](http://localhost:8501). Dane są już w repozytorium. Po instalacji zależności eksperyment działa lokalnie.
+On macOS or Linux, create the environment with `python3.13 -m venv .venv` and use `.venv/bin/python` in the remaining commands. The data is included in the repository. The app opens at [localhost:8501](http://localhost:8501).
 
-## Pierwszy eksperyment
+## Explore the measurements
 
-Ustaw próg na **0,50** i odczytaj liczbę FN dla regresji logistycznej. Następnie przesuń suwak na **0,30**. W tym podziale liczba przeoczonych zmian maleje z 3 do 1, a liczba fałszywych alarmów pozostaje równa 1. W lesie losowym przy tej samej zmianie progu FN pozostaje równe 3, a FP wzrasta z 0 do 2.
+Each point represents one sample. The horizontal axis shows mean nucleus radius. The vertical axis shows mean texture, which measures variation in grayscale intensity. Circles and triangles distinguish the two recorded diagnoses. Hover over a point in the app to inspect its sample ID and measurements.
 
-Model zalicza próbkę do klasy złośliwej, gdy jej wynik osiąga lub przekracza próg. Przy progu 1,00 próbka z wynikiem dokładnie 1,00 wciąż może zostać zakwalifikowana jako złośliwa.
+![Mean radius versus mean texture for all 569 WDBC samples, with circles for benign samples and triangles for malignant samples.](docs/wdbc-measurements.png)
 
-## Metoda i ograniczenia
+## Try the threshold slider
 
-- Etykieta dodatnia to zmiana złośliwa (`M = 1`), a ujemna to łagodna (`B = 0`). ID służy wyłącznie do powiązania wierszy. Model wykorzystuje 30 cech liczbowych.
-- Oba modele korzystają z tego samego stratyfikowanego podziału. Spośród 569 obserwacji 455 służy do treningu i 114 do oceny. W części testowej znajdują się 42 zmiany złośliwe i 72 łagodne. Ziarno losowe wynosi 42.
-- Regresja logistyczna korzysta z `StandardScaler` dopasowanego na danych treningowych. Las losowy ma 300 drzew. Suwak zmienia klasyfikację zapisanych wyników bez powtarzania treningu.
-- Czułość to TP/(TP+FN), a swoistość to TN/(TN+FP). F1 uwzględnia precyzję i czułość klasy M. ROC-AUC wykorzystuje ciągłe wyniki i pozostaje stałe przy zmianie progu.
-- To prototyp edukacyjny. Wyniki dotyczą jednego podziału WDBC. Próg wybrany podczas oglądania wyników wymaga oddzielnego zbioru do niezależnej oceny. Aplikacja nie służy do diagnozy klinicznej.
+Start at **0.50** and record the false negatives (FN) and false positives (FP). Lower the threshold to **0.30**. On this split, false negatives for logistic regression fall from 3 to 1, with one false positive at both thresholds. For random forest, false negatives stay at 3 and false positives rise from 0 to 2.
 
-## Dane i licencja
+Both models predict malignant when their score reaches or exceeds the threshold. A score of exactly 1.00 therefore counts as malignant even at the highest threshold.
 
-Pliki `data/wdbc.data` i `data/wdbc.names` pochodzą bez zmian z archiwum Breast Cancer Wisconsin (Diagnostic). Autorzy według cytowania UCI: W. Wolberg, O. Mangasarian, N. Street i W. Street (1993). Licencja danych umożliwia ich ponowne wykorzystanie z podaniem źródła. [Rekord i cytowanie UCI](https://doi.org/10.24432/C5DW2B) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+## Methods and limitations
 
-## Testy i wkład drugiej osoby
+- Malignant is the positive class (`M = 1`) and benign is the negative class (`B = 0`). The models use 30 numeric features. The sample ID identifies each row and is excluded from training.
+- Both models use one stratified split with random seed 42. The training set contains 455 samples. The test set contains 114 samples, including 42 malignant and 72 benign.
+- Logistic regression uses a `StandardScaler` fitted on the training set. The random forest uses 300 trees. Moving the slider applies the threshold to cached scores.
+- Sensitivity is TP/(TP+FN) and specificity is TN/(TN+FP). F1 combines precision and sensitivity for the malignant class. ROC-AUC uses the continuous scores across thresholds.
+- This is an educational prototype. A threshold selected on this test set needs evaluation on independent data before any claim about its performance on new cases. The app is unsuitable for clinical diagnosis.
+
+## Data and license
+
+The files `data/wdbc.data` and `data/wdbc.names` come from the Breast Cancer Wisconsin (Diagnostic) dataset by W. Wolberg, O. Mangasarian, N. Street and W. Street (1993). The dataset is available under the Creative Commons Attribution 4.0 license. [UCI dataset and citation](https://doi.org/10.24432/C5DW2B) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## Tests and team exercises
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Testy obejmują kodowanie klasy M, powtarzalność, kierunek zmian FN i FP, progi graniczne i obsługę suwaka w Streamlit. Zadania do wykonania w kolejnych trzech commitach są opisane w [planie dla Gabriela](TEAMMATE.md).
+The tests cover class encoding, reproducibility, threshold behavior and the dashboard. [Gabriel’s workshop plan](TEAMMATE.md)
