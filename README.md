@@ -4,7 +4,9 @@ This Streamlit lab compares logistic regression and random forest on the Wiscons
 
 ## Run locally
 
-In the project directory, create a Python 3.13 environment and start the app. On Windows, run the following commands in PowerShell or the PyCharm terminal.
+Open the project folder that contains `app.py` and `requirements.txt`. In PyCharm, choose **File → Open**, select that folder, and open the **Terminal** tab. If you use Windows Command Prompt and the project is on a different drive, use `cd /d "path-to-project"` with the actual folder path.
+
+On **Windows**, run these commands in Command Prompt or PowerShell.
 
 ```powershell
 py -3.13 -m venv .venv
@@ -12,7 +14,23 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-On macOS or Linux, create the environment with `python3.13 -m venv .venv` and use `.venv/bin/python` in the remaining commands. The data is included in the repository. The app opens at [localhost:8501](http://localhost:8501).
+On **macOS or Linux**, run the following commands.
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m streamlit run app.py
+```
+
+The repository includes the dataset. After the first setup, only the last command is needed. Keep the terminal open while using the app. Press **Ctrl+C** in that terminal to stop it.
+
+### Open the app in your browser
+
+Open the **Local URL** (sometimes labeled **URL**) printed by Streamlit in the current terminal. Streamlit normally starts on port `8501`. If that port is busy, it tries another one. Each computer runs its own server, so its port can differ.
+
+- **No browser tab opened?** Copy the full URL from the terminal into a browser on the same computer, including the port number.
+- **The page keeps loading?** Press **Ctrl+C** in the terminal that started the app, then rerun the launch command and open the newly printed URL.
+- **Need to pick a port?** For example, if `8503` is free, run `.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8503` on Windows or `.venv/bin/python -m streamlit run app.py --server.port 8503` on macOS or Linux. If that port is also busy, omit the option to let Streamlit choose.
 
 ## Explore the measurements
 
