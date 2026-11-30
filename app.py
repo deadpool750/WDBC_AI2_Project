@@ -10,6 +10,7 @@ st.set_page_config(page_title="WDBC Classification Lab", layout="wide")
 
 BENIGN = "Benign (B)"
 MALIGNANT = "Malignant (M)"
+REFERENCE_THRESHOLD = 0.50
 
 
 @st.cache_data(show_spinner="Training both models…")
@@ -20,6 +21,26 @@ def run_experiment(path: str, data_version: int) -> tuple[Experiment, pd.DataFra
         diagnosis=target.map({0: BENIGN, 1: MALIGNANT}),
     )
     return train_models(features, target), measurements.reset_index()
+
+
+def display_error_count(label: str, count: int, reference: int) -> None:
+    change = count - reference
+    st.metric(
+        label, count, delta=f"{change:+d}" if change else "No change",
+        delta_color="inverse" if change else "off",
+        delta_arrow="auto" if change else "off",
+    )
+
+
+def format_score(value: float, reference: float, *, percent: bool = False) -> str:
+    current = f"{value:.1%}" if percent else f"{value:.3f}"
+    change = value - reference
+    difference = round(change * 100, 1) if percent else round(change, 3)
+    if difference == 0:
+        return current
+    arrow = "↑" if difference > 0 else "↓"
+    magnitude = f"{abs(difference):.1f} pp" if percent else f"{abs(difference):.3f}"
+    return f"{current} ({arrow} {magnitude})"
 
 
 def display_matrix(result: Evaluation) -> None:
@@ -87,30 +108,48 @@ def main() -> None:
         f"({malignant_count} malignant, {len(truth) - malignant_count} benign)."
     )
     threshold = st.slider(
-        "Decision threshold for the malignant class (M)", 0.0, 1.0, 0.50, step=0.01,
+        "Decision threshold for the malignant class (M)", 0.0, 1.0, REFERENCE_THRESHOLD, step=0.01,
         help="Both models predict malignant when their score is at or above this threshold.",
     )
     results = {name: evaluate(truth, scores, threshold) for name, scores in experiment.scores.items()}
+    reference = results if threshold == REFERENCE_THRESHOLD else {
+        name: evaluate(truth, scores, REFERENCE_THRESHOLD) for name, scores in experiment.scores.items()
+    }
     st.subheader("Test set errors")
-    st.caption("Rows show the recorded diagnosis. Columns show the model prediction.")
+    st.caption(
+        f"Arrows show the change from threshold {REFERENCE_THRESHOLD:.2f}. "
+        "Green ↓ means fewer errors. Red ↑ means more errors."
+    )
     for column, (name, result) in zip(st.columns(2), results.items()):
         with column.container(border=True):
             st.markdown(f"**{name}**")
             missed, alarms = st.columns(2)
-            missed.metric("Missed malignant cases (FN)", result.fn)
-            alarms.metric("False alarms (FP)", result.fp)
+            with missed:
+                display_error_count("Missed malignant cases (FN)", result.fn, reference[name].fn)
+            with alarms:
+                display_error_count("False alarms (FP)", result.fp, reference[name].fp)
             display_matrix(result)
+    st.caption("In each matrix, rows show the recorded diagnosis and columns show the prediction.")
 
     st.subheader("Model comparison")
     metrics = pd.DataFrame(
         {
-            name: [f"{r.sensitivity:.1%}", f"{r.specificity:.1%}", f"{r.f1:.3f}", f"{r.auc:.3f}"]
+            name: [
+                format_score(r.sensitivity, reference[name].sensitivity, percent=True),
+                format_score(r.specificity, reference[name].specificity, percent=True),
+                format_score(r.f1, reference[name].f1),
+                f"{r.auc:.3f}",
+            ]
             for name, r in results.items()
         },
         index=["Sensitivity (M)", "Specificity (B)", "F1 (M)", "ROC-AUC"],
     )
     st.table(metrics)
-    st.caption("ROC-AUC uses scores across all thresholds, so it stays the same when you move the slider.")
+    st.caption(
+        f"Arrows show the change from {REFERENCE_THRESHOLD:.2f}. "
+        "Sensitivity and specificity changes are in percentage points (pp). "
+        "ROC-AUC uses scores across all thresholds, so it stays the same."
+    )
 
     with st.expander("How to read the results"):
         st.markdown(
