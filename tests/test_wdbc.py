@@ -25,10 +25,22 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(self.experiment.train_size, 455)
         self.assertEqual(self.experiment.truth.value_counts().to_dict(), {0: 72, 1: 42})
         self.assertEqual(len(self.experiment.scores), 2)
+        self.assertEqual(set(self.experiment.feature_effects), set(self.experiment.scores))
+        logistic_effects = self.experiment.feature_effects["Logistic regression"]
+        forest_effects = self.experiment.feature_effects["Random forest"]
+        self.assertEqual(len(logistic_effects), 30)
+        self.assertEqual(len(forest_effects), 30)
+        self.assertAlmostEqual(logistic_effects.abs().sum(), 1.0)
+        self.assertAlmostEqual(forest_effects.sum(), 1.0)
+        self.assertTrue((forest_effects >= 0).all())
         for name, scores in self.experiment.scores.items():
             self.assertTrue(scores.index.equals(self.experiment.truth.index))
             self.assertTrue(scores.between(0, 1).all())
             pd.testing.assert_series_equal(scores, repeated.scores[name])
+            pd.testing.assert_series_equal(
+                self.experiment.feature_effects[name],
+                repeated.feature_effects[name],
+            )
 
     def test_counts_rates_and_threshold_equality(self):
         truth = pd.Series([0, 0, 1, 1])
@@ -62,3 +74,19 @@ class ModelTests(unittest.TestCase):
             evaluate(self.experiment.truth, scores.iloc[::-1], 0.5)
         with self.assertRaises(ValueError):
             evaluate(self.experiment.truth, scores, 1.1)
+
+    def test_selected_features_retrain_both_models(self):
+        selected = ["radius_mean", "texture_mean", "area_worst"]
+        experiment = train_models(self.features, self.target, selected)
+
+        self.assertEqual(experiment.train_size, 455)
+        self.assertEqual(set(experiment.feature_effects), set(experiment.scores))
+        for effects in experiment.feature_effects.values():
+            self.assertEqual(list(effects.index), selected)
+            self.assertAlmostEqual(effects.abs().sum(), 1.0 if list(effects.index) else 0.0)
+
+    def test_invalid_feature_selection_raises(self):
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            train_models(self.features, self.target, [])
+        with self.assertRaisesRegex(ValueError, "Unknown features"):
+            train_models(self.features, self.target, ["radius_mean", "unknown"])

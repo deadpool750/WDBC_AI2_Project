@@ -14,7 +14,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 DATA_PATH = Path(__file__).resolve().parent / "data" / "wdbc.data"
-SEED = 42
+SEED = 67
 MEASUREMENTS = (
     "radius", "texture", "perimeter", "area", "smoothness", "compactness",
     "concavity", "concave_points", "symmetry", "fractal_dimension",
@@ -31,6 +31,7 @@ class Experiment:
     train_size: int
     truth: pd.Series
     scores: dict[str, pd.Series]
+    feature_effects: dict[str, pd.Series]
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,22 @@ def load_dataset(path: Path = DATA_PATH) -> tuple[pd.DataFrame, pd.Series]:
     return features, raw["diagnosis"].eq("M").astype(int)
 
 
-def train_models(features: pd.DataFrame, target: pd.Series) -> Experiment:
+def train_models(
+    features: pd.DataFrame,
+    target: pd.Series,
+    selected_features: list[str] | tuple[str, ...] | None = None,
+) -> Experiment:
     """Fit each model once and retain its malignant-class score on the same test IDs."""
+    if selected_features is None:
+        selected_features = tuple(features.columns)
+    selected_features = tuple(selected_features)
+    unknown_features = [feature for feature in selected_features if feature not in features.columns]
+    if unknown_features:
+        raise ValueError(f"Unknown features: {', '.join(unknown_features)}")
+    if not selected_features:
+        raise ValueError("Select at least one feature.")
+
+    features = features.loc[:, list(selected_features)]
     x_train, x_test, y_train, y_test = train_test_split(
         features, target, test_size=0.20, stratify=target, random_state=SEED,
     )
@@ -74,13 +89,27 @@ def train_models(features: pd.DataFrame, target: pd.Series) -> Experiment:
         "Random forest": RandomForestClassifier(n_estimators=300, random_state=SEED, n_jobs=1),
     }
     scores = {}
+    feature_effects = {}
     for name, model in models.items():
         model.fit(x_train, y_train)
         malignant_column = list(model.classes_).index(1)
         scores[name] = pd.Series(
             model.predict_proba(x_test)[:, malignant_column], index=x_test.index,
         )
-    return Experiment(len(x_train), y_test, scores)
+        if name == "Logistic regression":
+            coefficients = model.named_steps["logisticregression"].coef_[0]
+            feature_effects[name] = pd.Series(
+                coefficients / np.abs(coefficients).sum(),
+                index=features.columns,
+                name=name,
+            )
+        else:
+            feature_effects[name] = pd.Series(
+                model.feature_importances_,
+                index=features.columns,
+                name=name,
+            )
+    return Experiment(len(x_train), y_test, scores, feature_effects)
 
 
 def evaluate(truth: pd.Series, scores: pd.Series, threshold: float) -> Evaluation:
