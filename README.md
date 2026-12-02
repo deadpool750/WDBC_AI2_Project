@@ -58,16 +58,15 @@ The app shows an interactive Plotly ROC curve for each model, including a random
 - Both models use one stratified split with random seed 67. The training set contains 455 samples. The test set contains 114 samples, including 42 malignant and 72 benign.
 - Logistic regression uses a `StandardScaler` fitted on the training set. The random forest uses 300 trees. Moving the slider applies the threshold to cached scores.
 - Sensitivity is TP/(TP+FN) and specificity is TN/(TN+FP). F1 combines precision and sensitivity for the malignant class. ROC-AUC uses the continuous scores across thresholds.
-- This is an educational prototype. A threshold selected on this test set needs evaluation on independent data before any claim about its performance on new cases. The app is unsuitable for clinical diagnosis.
 
 ## Data and license
 
 The files `data/wdbc.data` and `data/wdbc.names` come from the Breast Cancer Wisconsin (Diagnostic) dataset by W. Wolberg, O. Mangasarian, N. Street and W. Street (1993). The dataset is available under the Creative Commons Attribution 4.0 license. [UCI dataset and citation](https://doi.org/10.24432/C5DW2B) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
-## Tests and team exercises
+## Tests
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The tests cover class encoding, reproducibility, threshold behavior, feature effects and the dashboard. [Gabriel’s workshop plan](TEAMMATE.md)
+The tests cover class encoding, reproducibility, threshold behavior, feature effects and the dashboard.
