@@ -36,21 +36,21 @@ Open the **Local URL** (sometimes labeled **URL**) printed by Streamlit in the c
 
 Choose any two of the 30 measurements for the horizontal and vertical axes. Each point represents one sample; circles and triangles distinguish the two recorded diagnoses. Hover over a point to inspect its sample ID and selected measurements.
 
-Before training, use **Features used by both classifiers** to choose which measurements the logistic regression and random forest receive. Feature names are shown in full as wrapping selectable pills. **Mean** is the average value, **Standard Error** estimates variability, and **Worst** is the largest/most extreme value measured for that feature. The names below the selector include a native tooltip that explains each measurement and its summary type. The feature-influence plots update together with the models. All 30 features remain selected by default.
+Before training, use the **Features used by both classifiers** pills in the sidebar to choose which measurements the logistic regression and random forest receive. Hover over a pill to see its full name and definition. **Mean** is the average value, **Standard Error** estimates variability, and **Largest** is the most extreme value measured for that feature. No features are selected by default; **Select all** selects every feature, and **Reset** clears the selection.
 
 ![Mean radius versus mean texture for all 569 WDBC samples, with circles for benign samples and triangles for malignant samples.](docs/wdbc-measurements.png)
 
-The feature-influence plots show all 30 model inputs. Logistic regression uses signed standardized coefficients; random forest uses relative impurity importance. These are model-specific measures of reliance, not causal effects, and do not change with the decision threshold.
+The feature-influence plots show the 15 most influential selected model inputs by default; use the control to show the top 10 or all selected features. Logistic regression uses signed standardized coefficients; random forest uses relative impurity importance. These are model-specific measures of reliance, not causal effects, and do not change with the decision threshold.
 
 ## Try the threshold slider
 
-Start at **0.50** and record the false negatives (FN) and false positives (FP). Lower the threshold to **0.30**. With seed 67, logistic regression has 1 FN at both thresholds while FP rises from 0 to 3. Random forest FN falls from 5 to 1 while FP rises from 2 to 6.
+Use the **Classification threshold** slider in the sidebar. Start at **0.50** and record the false negatives (FN) and false positives (FP). Lower the threshold to **0.30**. With seed 67, logistic regression has 1 FN at both thresholds while FP rises from 0 to 3. Random forest FN falls from 5 to 1 while FP rises from 2 to 6. KPI cards compare sensitivity, specificity, F1 and ROC-AUC against the default threshold.
 
 Both models predict malignant when their score reaches or exceeds the threshold. A score of exactly 1.00 therefore counts as malignant even at the highest threshold.
 
 ## Compare ROC curves and download results
 
-The app shows an interactive Plotly ROC curve for each model, including a random-classifier reference line, the model's AUC in the legend, and the operating point for the selected threshold. The CSV download contains each model's current threshold, sensitivity, specificity, F1, ROC-AUC, and confusion-matrix counts.
+The app shows an interactive Plotly ROC curve for each model, including a random-classifier reference line, the model's AUC in the legend, and the operating point for the selected threshold. Use **Download results as CSV** in the sidebar to export each model's selected feature count and names, current threshold, sensitivity, specificity, F1, ROC-AUC, and confusion-matrix counts.
 
 ## Methods and limitations
 
